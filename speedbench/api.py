@@ -372,7 +372,7 @@ def complete(endpoint: Endpoint, api: str, model: str, prompt: str, output_token
             raise EndpointError("Stream ended without [DONE] or a finish reason")
         if result.finish_reason in {"error", "cancelled", "canceled", "abort", "aborted"}:
             raise EndpointError(f"Generation ended with finish reason {result.finish_reason}")
-        if not result.chunks and not (warmup and result.ttfr_ms is not None):
+        if not result.chunks and not (warmup and (result.ttfr_ms is not None or result.prompt_tokens)):
             raise EndpointError("Stream completed without generated text")
     except (EndpointError, ValueError) as exc:
         result.error = str(exc)
