@@ -5,6 +5,7 @@ from __future__ import annotations
 import http.client
 import ipaddress
 import json
+import re
 import select
 import socket
 import ssl
@@ -20,6 +21,30 @@ from . import __version__, control
 
 class EndpointError(Exception):
     """An endpoint failed to serve a benchmark request."""
+
+
+HTTP_ERROR_BODY_LIMIT = 300
+_HTTP_ERROR_REDACTIONS = (
+    (re.compile(r"(?i)\bbearer\s+\S+"), "Bearer ***"),
+    (re.compile(r"\b(?:sk|pk|rk)-[A-Za-z0-9_\-]{8,}"), "***"),
+    (re.compile(r"\b[A-Fa-f0-9]{32,}\b"), "***"),
+)
+
+
+def redact_http_body(text: str, limit: int = HTTP_ERROR_BODY_LIMIT) -> str:
+    """Collapse a server error body to one redacted, length-capped line for logs."""
+    out = " ".join(str(text).split())
+    for pattern, replacement in _HTTP_ERROR_REDACTIONS:
+        out = pattern.sub(replacement, out)
+    return out[:limit]
+
+
+def error_body(response: http.client.HTTPResponse, limit: int = HTTP_ERROR_BODY_LIMIT) -> str:
+    try:
+        raw = response.read(4096)
+    except (http.client.HTTPException, OSError):
+        return ""
+    return redact_http_body(raw.decode("utf-8", "replace"), limit)
 
 
 def server_url(address: str) -> str:
@@ -138,7 +163,9 @@ class Endpoint:
                 response = conn.getresponse()
                 with response:
                     if not 200 <= response.status < 300:
-                        raise EndpointError(f"HTTP {response.status}")
+                        detail = error_body(response)
+                        message = f"HTTP {response.status}"
+                        raise EndpointError(f"{message}: {detail}" if detail else message)
                     yield response
                     reuse = deadline is None and method == "POST" and response.isclosed() and not response.will_close
         except TimeoutError as exc:

@@ -3,7 +3,7 @@
 SpeedBench reads its default sampling/effort parameters from the single standard
 config ``~/benchmark/config.json`` (override with ``BENCH_CONFIG_PATH``) so that
 SpeedBench and the Promptfoo/law-exam harnesses send the same payload fields:
-``reasoning_effort="medium"``, ``temperature=0.0``, ``seed=42`` and the standard
+``reasoning_effort="high"``, ``temperature=0.0``, ``seed=42`` and the standard
 ``max_tokens``/``ctx`` (SpeedBench keeps its own output caps, see below).
 
 If the file is missing or malformed a stderr warning is printed and the built-in
@@ -24,7 +24,7 @@ SCHEMA_VERSION = 1
 
 FALLBACK: dict[str, Any] = {
     "schema_version": SCHEMA_VERSION,
-    "reasoning_effort": "medium",
+    "reasoning_effort": "high",
     "max_tokens": 8192,
     "ctx": 131072,
     "temperature": 0.0,

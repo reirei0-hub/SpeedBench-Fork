@@ -190,7 +190,8 @@ class SpeedBenchCLI(unittest.TestCase):
             self.assertEqual(payload["stream_options"], {"include_usage": True})
             self.assertEqual(payload["temperature"], 0.0)
             self.assertEqual(payload["seed"], 42)
-            self.assertEqual(payload["reasoning_effort"], "medium")
+            # 표준 설정값(~/benchmark/config.json)을 변환 없이 그대로 전송한다
+            self.assertEqual(payload["reasoning_effort"], "high")
         self.assertTrue(all(p["model"] == "mock-model" for p in self.server.posts))
         self.assertEqual([p["max_tokens"] for p in self.server.posts], [1] * 3 + [256] * 4)
         for p in self.server.posts[:3]:
@@ -208,7 +209,7 @@ class SpeedBenchCLI(unittest.TestCase):
         self.assertIn(f"seed {digest['settings']['seed']}", result.stderr)
         self.assertEqual(digest["settings"]["prefill_method"], "generation_ttfr_v1")
         self.assertEqual(digest["settings"]["temperature"], 0.0)
-        self.assertEqual(digest["settings"]["reasoning_effort"], "medium")
+        self.assertEqual(digest["settings"]["reasoning_effort"], "high")
         self.assertIn("T 0", result.stdout)
         self.assertEqual(stats["prompt_tokens"]["mean"], 2048)
         self.assertEqual(stats["completion_tokens"]["mean"], 4)
@@ -357,7 +358,7 @@ class SpeedBenchCLI(unittest.TestCase):
             self.assertEqual(body["stream_options"], {"include_usage": True})
             self.assertEqual(body["temperature"], 0.0)
             self.assertEqual(body["seed"], 42)
-            self.assertEqual(body["reasoning_effort"], "medium")
+            self.assertEqual(body["reasoning_effort"], "high")
         group = report.load_run(output)["groups"][0]
         self.assertGreater(group["stats"]["decode_tps"]["mean"], 0)
         self.assertIn("Decode (Estimated)", result.stdout)
