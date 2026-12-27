@@ -185,14 +185,17 @@ class SpeedBenchCLI(unittest.TestCase):
         self.assertEqual(self.server.gets, ["/gateway/v1/models"])
         self.assertEqual(len(self.server.posts), 7)
         for payload in self.server.posts:
-            self.assertEqual(set(payload), {"model", "messages", "stream", "stream_options", "max_tokens"})
+            self.assertEqual(set(payload), {"model", "messages", "stream", "stream_options", "max_tokens",
+                                            "temperature", "seed", "reasoning_effort"})
             self.assertEqual(payload["stream_options"], {"include_usage": True})
+            self.assertEqual(payload["temperature"], 0.0)
+            self.assertEqual(payload["seed"], 42)
+            self.assertEqual(payload["reasoning_effort"], "medium")
         self.assertTrue(all(p["model"] == "mock-model" for p in self.server.posts))
         self.assertEqual([p["max_tokens"] for p in self.server.posts], [1] * 3 + [256] * 4)
         for p in self.server.posts[:3]:
             self.assertEqual(p["messages"][0]["role"], "user")
             self.assertRegex(p["messages"][0]["content"], r"^[A-Za-z0-9]{5}$")
-        self.assertTrue(all("temperature" not in p for p in self.server.posts))
         self.assertEqual(len({p["messages"][0]["content"] for p in self.server.posts}), 7)
         digest = json.loads((output / "report.json").read_text(encoding="utf-8"))
         group = digest["groups"][0]
@@ -201,11 +204,12 @@ class SpeedBenchCLI(unittest.TestCase):
         self.assertEqual(digest["settings"]["max_output_tokens"], 256)
         self.assertEqual(digest["settings"]["warmup"], 3)
         self.assertEqual(digest["settings"]["timeout"], 3600)
-        self.assertIsInstance(digest["settings"]["seed"], int)
+        self.assertEqual(digest["settings"]["seed"], 42)
         self.assertIn(f"seed {digest['settings']['seed']}", result.stderr)
         self.assertEqual(digest["settings"]["prefill_method"], "generation_ttfr_v1")
-        self.assertIsNone(digest["settings"]["temperature"])
-        self.assertIn("T server", result.stdout)
+        self.assertEqual(digest["settings"]["temperature"], 0.0)
+        self.assertEqual(digest["settings"]["reasoning_effort"], "medium")
+        self.assertIn("T 0", result.stdout)
         self.assertEqual(stats["prompt_tokens"]["mean"], 2048)
         self.assertEqual(stats["completion_tokens"]["mean"], 4)
         self.assertNotIn("server_decode_tps", stats)
@@ -348,8 +352,12 @@ class SpeedBenchCLI(unittest.TestCase):
         self.assertEqual(self.server.gets, ["/gateway/v1/models"])
         self.assertEqual(len(self.server.posts), 7)
         for body in self.server.posts:
-            self.assertEqual(set(body), {"model", "messages", "stream", "stream_options", "max_tokens"})
+            self.assertEqual(set(body), {"model", "messages", "stream", "stream_options", "max_tokens",
+                                         "temperature", "seed", "reasoning_effort"})
             self.assertEqual(body["stream_options"], {"include_usage": True})
+            self.assertEqual(body["temperature"], 0.0)
+            self.assertEqual(body["seed"], 42)
+            self.assertEqual(body["reasoning_effort"], "medium")
         group = report.load_run(output)["groups"][0]
         self.assertGreater(group["stats"]["decode_tps"]["mean"], 0)
         self.assertIn("Decode (Estimated)", result.stdout)
@@ -409,13 +417,14 @@ class SpeedBenchCLI(unittest.TestCase):
                 run["settings"]["temperature"] = None
                 self.assertNotEqual(report.condition(run, group), condition)
 
-    def test_random_seed_saved_and_replayable_without_model_overrides(self):
+    def test_standard_seed_saved_and_replayable_without_model_overrides(self):
         result, output = self.run_cli("draw", "--workload", "random", "--warmup", 0)
         self.assertEqual(result.returncode, 0, result.stderr)
         run = report.load_run(output)
         seed = run["settings"]["seed"]
+        self.assertEqual(seed, 42)
         self.assertEqual(len({p["messages"][0]["content"] for p in self.server.posts}), 3)
-        self.assertTrue(all("seed" not in p for p in self.server.posts))
+        self.assertTrue(all(p["seed"] == 42 for p in self.server.posts))
         replay, path = self.run_cli("replay", "--workload", "random", "--warmup", 0, "--seed", seed)
         self.assertEqual(replay.returncode, 0, replay.stderr)
         self.assertEqual(self.server.posts[:3], self.server.posts[3:])
@@ -685,7 +694,8 @@ class SpeedBenchCLI(unittest.TestCase):
             prompts = [p["messages"][0]["content"] for p in self.server.posts[:12]]
             self.assertEqual(prompts, [p for source in checks.SOURCES for p, _ in questions(source)])
             self.assertTrue(all(p["max_tokens"] == 8192 and set(p) == {
-                                "messages", "stream", "stream_options", "max_tokens", "model"}
+                                "messages", "stream", "stream_options", "max_tokens", "model",
+                                "temperature", "seed", "reasoning_effort"}
                                 for p in self.server.posts[:12]))
             self.assertIn("FIXED CHECKS  10/12", out.getvalue())
             self.assertIn("ARC-Challenge 2/3", out.getvalue())

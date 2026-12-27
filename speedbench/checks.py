@@ -132,10 +132,11 @@ def parse_answer(task, text):
     return (match[1] or match[2]) if match else None
 
 
-def check_one(endpoint, api, model, task, prompt, expected, temperature):
+def check_one(endpoint, api, model, task, prompt, expected, temperature, *,
+              seed=None, reasoning_effort=None):
     try:
         reply = complete(endpoint, api, model, prompt, MAX_ANSWER_TOKENS, temperature,
-                         total_timeout=QUESTION_TIMEOUT_S)
+                         total_timeout=QUESTION_TIMEOUT_S, seed=seed, reasoning_effort=reasoning_effort)
     except (OSError, EndpointError, ValueError):
         return "request_error"
     if reply.elapsed_ms >= QUESTION_TIMEOUT_S * 1000 or reply.error == "Request deadline exceeded":
@@ -168,7 +169,7 @@ def prepare_checks(notify):
                              "Check the data connection and source revision.") from exc
 
 
-def run_checks(endpoint, api, model, temperature, notify):
+def run_checks(endpoint, api, model, temperature, notify, *, seed=None, reasoning_effort=None):
     """Run once per invocation, in fixed order, outside all timed groups."""
     groups = {}
     totals = {}
@@ -193,7 +194,8 @@ def run_checks(endpoint, api, model, temperature, notify):
                         status = "source_error"
                     else:
                         prompt, expected = pairs[i]
-                        status = check_one(endpoint, api, model, source.task, prompt, expected, temperature)
+                        status = check_one(endpoint, api, model, source.task, prompt, expected, temperature,
+                                            seed=seed, reasoning_effort=reasoning_effort)
                     items.append({"id": f"{source.dataset}/{source.config}/{source.split}/{i}", "status": status})
                     notify(f"  {source.task}  {len(items)}/{totals[source.task]}  {status.replace('_', ' ')}")
         except KeyboardInterrupt:

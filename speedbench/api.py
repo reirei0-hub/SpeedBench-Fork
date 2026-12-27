@@ -274,7 +274,8 @@ def event_counts(choice, delta, cumulative, previous):
 @control.interruptible
 def complete(endpoint: Endpoint, api: str, model: str, prompt: str, output_tokens: int,
              temperature: float | None = None, *, event_origin: float | None = None,
-             warmup: bool = False, total_timeout: float | None = None) -> Completion:
+             warmup: bool = False, total_timeout: float | None = None,
+             seed: int | None = None, reasoning_effort: str | None = None) -> Completion:
     payload = {
         "model": model, "messages": [{"role": "user", "content": prompt}],
         "stream": True, "stream_options": {"include_usage": True},
@@ -282,6 +283,10 @@ def complete(endpoint: Endpoint, api: str, model: str, prompt: str, output_token
     }
     if temperature is not None:
         payload["temperature"] = temperature
+    if seed is not None:
+        payload["seed"] = seed
+    if reasoning_effort:
+        payload["reasoning_effort"] = reasoning_effort
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     result = Completion()
     content, thoughts = [], []

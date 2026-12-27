@@ -152,7 +152,9 @@ def generation_warmups(endpoint, api, model, workload, counter, args, progress, 
             progress("Calibrate", len(valid), target)
         prompt = next(prompts)
         sample = Sample("generation-warmup", workload, prompt, "speedbench:" + WARMUP_POLICY)
-        result = complete(endpoint, api, model, prompt, 1, args.temperature, warmup=True)
+        result = complete(endpoint, api, model, prompt, 1, args.temperature, warmup=True,
+                          seed=getattr(args, "seed", None),
+                          reasoning_effort=getattr(args, "reasoning_effort", None))
         row = request_record(sample, prompt, result, counter, "warmup", len(attempts) + 1)
         if counter.tokenizer is not None:
             row["local_prompt_tokens"] = counter.count(prompt)
@@ -223,7 +225,9 @@ class StandardSizer:
             raise EndpointError("Input sizing reached its request limit. Supply the model's --tokenizer.")
         self.probes += 1
         probe = "[0" + prompt[2:]
-        result = complete(self.endpoint, self.api, self.model, probe, 1, self.args.temperature, warmup=True)
+        result = complete(self.endpoint, self.api, self.model, probe, 1, self.args.temperature, warmup=True,
+                          seed=getattr(self.args, "seed", None),
+                          reasoning_effort=getattr(self.args, "reasoning_effort", None))
         if result.error or not result.prompt_tokens:
             reason = result.error or "missing usage.prompt_tokens"
             raise EndpointError(f"Cannot size a Standard input ({reason}).")
@@ -474,7 +478,8 @@ def execute_group(endpoint, api, model, prepared, counter, args, warmups, progre
         if gate is not None:
             gate.wait()
         return complete(endpoint, api, model, item[1], args.max_output_tokens, args.temperature,
-                        event_origin=origin)
+                        event_origin=origin, seed=getattr(args, "seed", None),
+                        reasoning_effort=getattr(args, "reasoning_effort", None))
 
     active = []
 

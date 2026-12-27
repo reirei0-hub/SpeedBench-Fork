@@ -106,6 +106,8 @@ def condition(run, group):
         values.append("exact_tg")
     if run["settings"].get("prefill_method"):
         values.append(run["settings"]["prefill_method"])
+    if run["settings"].get("reasoning_effort"):
+        values.append(run["settings"]["reasoning_effort"])
     if run["settings"].get("mode") == "hard":
         values.append("hard")
     if policy := settings.get("decode_policy"):

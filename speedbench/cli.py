@@ -14,6 +14,7 @@ from uuid import uuid4
 
 from . import __version__, control, storage_root
 from .api import Endpoint, EndpointError, api_path, discover_model, server_url
+from .benchconfig import load_standard
 from .benchmark import (CALIBRATED_PREFILL, RAW_PREFILL, StandardSizer, execute_group,
                         generation_warmups, load_warmup_size, requests_per_workload, skipped_group, warmup_prompts)
 from .checks import prepare_checks, run_checks
@@ -64,13 +65,31 @@ def timeout_value(value):
     return seconds
 
 
+SERVER_TEMPERATURE = "server"
+
+
 def temperature_value(value):
+    """Parse --temperature. 'server' leaves the field unset; omitted falls back to the standard config."""
     if value.lower() == "server":
-        return None
+        return SERVER_TEMPERATURE
     temperature = float(value)
     if not 0 <= temperature <= 2:
         raise argparse.ArgumentTypeError("must be between 0 and 2")
     return temperature
+
+
+def apply_standard_defaults(args):
+    """Fill unset sampling/effort CLI options from ~/benchmark/config.json (BENCH_CONFIG_PATH override)."""
+    standard = load_standard()
+    if getattr(args, "temperature", None) is None:
+        args.temperature = float(standard["temperature"])
+    elif args.temperature == SERVER_TEMPERATURE:
+        args.temperature = None
+    if getattr(args, "seed", None) is None:
+        args.seed = int(standard["seed"])
+    if getattr(args, "reasoning_effort", None) is None:
+        args.reasoning_effort = str(standard["reasoning_effort"])
+    return args
 
 
 def parser():
@@ -99,10 +118,14 @@ def parser():
                      help="skip the full load round while keeping the short calibration probes")
     run.add_argument("--skip-checks", action="store_true",
                      help="skip the 12 fixed answer checks and their report section")
-    run.add_argument("--seed", type=int, default=argparse.SUPPRESS,
-                     help="replay measured inputs only (reusing inputs can hit the server's prefix cache)")
-    run.add_argument("--temperature", type=temperature_value, default="server",
-                     help="override the server temperature with a value from 0 to 2, or omit to leave it unset")
+    run.add_argument("--seed", type=int, default=None,
+                     help="request/sampling seed (default: seed from ~/benchmark/config.json); "
+                          "reusing a seed can hit the server's prefix cache")
+    run.add_argument("--temperature", type=temperature_value, default=None,
+                     help="sampling temperature 0-2 (default: temperature from ~/benchmark/config.json); "
+                          "pass 'server' to leave the field unset")
+    run.add_argument("--reasoning-effort", default=None,
+                     help="reasoning_effort sent in the request payload (default: from ~/benchmark/config.json)")
     run.add_argument("--timeout", type=timeout_value, default=3600,
                      help="network idle timeout in seconds, with no total generation time limit")
     inputs = run.add_mutually_exclusive_group()
@@ -307,6 +330,7 @@ def open_ring(args, workload, counter, seed, plan, prefixes, labels):
 
 
 def run_benchmark(args, *, from_menu=False):
+    apply_standard_defaults(args)
     check_context(args.input_tokens, args.max_output_tokens, hard=args.hard)
     if not args.hard and args.max_output_tokens != STANDARD_OUTPUT:
         raise ValueError(f"Standard uses {STANDARD_OUTPUT} max output tokens. Add --hard to change the output limit.")
@@ -387,7 +411,8 @@ def run_benchmark(args, *, from_menu=False):
             # Run the same set once, before speed data preparation and calibration.
             if not args.skip_checks:
                 checks = run_checks(endpoint, api, model, args.temperature,
-                                    lambda line: print(line, file=sys.stderr, flush=True))
+                                    lambda line: print(line, file=sys.stderr, flush=True),
+                                    seed=args.seed, reasoning_effort=args.reasoning_effort)
                 if checks.get("interrupted"):
                     raise KeyboardInterrupt
                 if progress_enabled:
@@ -513,6 +538,7 @@ def run_benchmark(args, *, from_menu=False):
         "input_tokens", "max_output_tokens", "requests", "concurrency", "warmup", "temperature", "timeout",
     )}
     settings["seed"] = seed
+    settings["reasoning_effort"] = args.reasoning_effort
     settings["output_tokenizer"] = counter.selection
     settings["decode_policy"] = "stream-first-o200k-v1"
     settings["requests_per_workload"] = total_requests
@@ -646,6 +672,7 @@ def main(argv=None):
             if args.all:
                 raise ValueError("Use report --all with --png.")
             return view_reports(args.report, args.format)
+        apply_standard_defaults(args)
         check_context(args.input_tokens, args.max_output_tokens, hard=args.hard)
         if args.hard and args.workload != "all":
             raise ValueError("--hard mixes all workloads. Omit --workload or use --workload all.")

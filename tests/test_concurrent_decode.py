@@ -403,7 +403,8 @@ class RoundAggregationTests(unittest.TestCase):
         items = [(Sample(str(i), "prose", str(i), "demo"), str(i)) for i in range(8)]
         load_finished = set()
 
-        def fake_request(endpoint, api_path, model, prompt, *args, event_origin=None, warmup=False):
+        def fake_request(endpoint, api_path, model, prompt, *args, event_origin=None, warmup=False,
+                             seed=None, reasoning_effort=None):
             if warmup:
                 self.assertRegex(prompt, r"^[A-Za-z0-9]{5}$")
                 self.assertEqual(args[0], 1)
