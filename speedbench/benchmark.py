@@ -155,6 +155,15 @@ def generation_warmups(endpoint, api, model, workload, counter, args, progress, 
         result = complete(endpoint, api, model, prompt, 1, args.temperature, warmup=True,
                           seed=getattr(args, "seed", None),
                           reasoning_effort=getattr(args, "reasoning_effort", None))
+        # Usage-only final chunk (completion_tokens >= 1, no streamed
+        # output, no stream events): usage proves the one-token warmup
+        # completed, so elapsed_ms is its timing. Applies to all models.
+        if (not result.error and result.ttfr_ms is None and not result.chunks
+                and not result.text and not result.reasoning
+                and result.completion_tokens and result.completion_tokens >= 1
+                and result.elapsed_ms > 0):
+            result.ttfr_ms = result.elapsed_ms
+            result.first_response_s = (result.request_start_s or 0.0) + result.elapsed_ms / 1000
         row = request_record(sample, prompt, result, counter, "warmup", len(attempts) + 1)
         if counter.tokenizer is not None:
             row["local_prompt_tokens"] = counter.count(prompt)

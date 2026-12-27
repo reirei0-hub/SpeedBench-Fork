@@ -409,6 +409,13 @@ def complete(endpoint: Endpoint, api: str, model: str, prompt: str, output_token
     except (EndpointError, ValueError) as exc:
         result.error = str(exc)
     result.elapsed_ms = (perf_counter() - started) * 1000
+    # Usage-only final chunk: no streamed output events, but usage proves the
+    # one-token warmup completed. The full elapsed time is its only timing.
+    if (warmup and result.ttfr_ms is None and not result.chunks and not result.text
+            and not result.reasoning and result.completion_tokens
+            and result.completion_tokens >= 1 and result.elapsed_ms > 0):
+        result.ttfr_ms = result.elapsed_ms
+        result.first_response_s = (result.request_start_s or 0.0) + result.elapsed_ms / 1000
     if total_timeout is not None and result.elapsed_ms >= total_timeout * 1000:
         result.error = "Request deadline exceeded"
     result.text = "".join(content)

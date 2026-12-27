@@ -392,6 +392,25 @@ class RoundAggregationTests(unittest.TestCase):
         benchmark.calibrated_prefill(row, base)
         self.assertEqual(row["prefill_estimate_tps"], (1024 - 34) / .5)
 
+    def test_usage_only_warmup_uses_elapsed_ms_as_ttfr(self):
+        # Usage-only final chunk: 1 completion token, no streamed output
+        # (output_chars == 0, stream_events == 0), no ttfr, valid elapsed.
+        args = cli.parser().parse_args(["run", "--warmup", "1"])
+        reply = api.Completion(prompt_tokens=171, completion_tokens=1, chunks=0,
+                               elapsed_ms=47.13692609220743, request_start_s=0.0)
+        with patch.object(benchmark, "complete", return_value=reply):
+            attempts, base = benchmark.generation_warmups(
+                None, "/v1", "m", "prose", TokenCounter(None), args, None,
+                prompts=iter(["aZ902"]))
+        self.assertEqual(len(attempts), 1)
+        self.assertIsNone(attempts[0]["error"])
+        self.assertEqual(attempts[0]["ttfr_ms"], 47.13692609220743)
+        self.assertEqual(attempts[0]["first_response_s"], 47.13692609220743 / 1000)
+        self.assertEqual(attempts[0]["stream_events"], 0)
+        self.assertEqual(attempts[0]["output_chars"], 0)
+        self.assertEqual((base["valid"], base["ttfr_ms"], base["prompt_tokens"]),
+                         (1, 47.13692609220743, 171))
+
     def test_round_means_failure_exclusion_and_existing_rates(self):
         # Durations differ to distinguish the mean of round rates from a pooled rate.
         points = [

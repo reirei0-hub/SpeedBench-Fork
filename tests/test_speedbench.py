@@ -317,16 +317,18 @@ class SpeedBenchCLI(unittest.TestCase):
         self.assertEqual(len(self.server.posts), 8)
         self.assertEqual(len({p["messages"][0]["content"] for p in self.server.posts[:4]}), 4)
         self.server.posts.clear()
+        # Usage-only warmups (no streamed events, usage reports 1 token)
+        # are valid timed warmups, so no retry budget is consumed.
         self.server.mode = "invalid-warmup"
         result, output = self.run_cli("invalid")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(self.server.posts), 10)
+        self.assertEqual(len(self.server.posts), 7)
         group = report.load_run(output)["groups"][0]
-        self.assertEqual(group["prefill_issues"], ["warmup_incomplete"])
-        self.assertIsNone(group["stats"]["prefill_estimate_tps"]["mean"])
+        self.assertEqual((group["prefill_baseline"]["attempts"], group["prefill_baseline"]["valid"]), (3, 3))
+        self.assertEqual(group["prefill_issues"], [])
         self.assertEqual(group["stats"]["input_ttft_tps"]["count"], 3)
         self.assertEqual(group["success"], 3)
-        self.assertIn("Too few valid warmups", result.stdout)
+        self.assertNotIn("Too few valid warmups", result.stdout)
 
     def test_thinking_share_excludes_warmup_and_uses_total_tokens(self):
         self.server.mode = "thinking"
